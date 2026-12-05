@@ -503,19 +503,21 @@ cv.addEventListener('pointerdown',function(e){
  var lx=e.clientX-wr.x,ly=e.clientY-wr.y;
  if(SEL){closeMenu();return}
  if(lx<0||ly<0||lx>wr.w||ly>wr.h||ending)return;
- var th=hitTest(lx,ly);if(th){openMenu(th);return}
- drawing={pts:[{x:lx,y:ly}],tEnd:null,drips:[]};STROKES.push(drawing);try{cv.setPointerCapture(e.pointerId)}catch(x){}
+ drawing={pts:[{x:lx,y:ly}],tEnd:null,drips:[],t0:performance.now()};STROKES.push(drawing);try{cv.setPointerCapture(e.pointerId)}catch(x){}
 });
 cv.addEventListener('pointermove',function(e){
  if(!drawing)return;var lx=e.clientX-wr.x,ly=e.clientY-wr.y,l=drawing.pts[drawing.pts.length-1];
  if(Math.hypot(lx-l.x,ly-l.y)<3)return;drawing.pts.push({x:lx,y:ly});
  for(var i=BEADS.length-1;i>=0;i--)if(Math.hypot(BEADS[i].x-lx,BEADS[i].y-ly)<17)BEADS.splice(i,1);
 });
-function pend(){
- if(!drawing)return;drawing.tEnd=clock;var P=drawing.pts,n=Math.min(2,Math.floor(P.length/6)+1);
+function pend(isUp){
+ if(!drawing)return;
+ if(isUp===true){var P0=drawing.pts,mv=0;for(var k=0;k<P0.length;k++)mv=Math.max(mv,Math.hypot(P0[k].x-P0[0].x,P0[k].y-P0[0].y));
+  if(mv<8&&performance.now()-drawing.t0<500){var tap=hitTest(P0[0].x,P0[0].y);if(tap){var ix=STROKES.indexOf(drawing);if(ix>-1)STROKES.splice(ix,1);drawing=null;openMenu(tap);return}}}
+ drawing.tEnd=clock;var P=drawing.pts,n=Math.min(2,Math.floor(P.length/6)+1);
  for(var i=0;i<n;i++){var q=P[Math.floor(Math.random()*P.length)];drawing.drips.push({x:q.x,y:q.y,v:10+Math.random()*12})}drawing=null;
 }
-cv.addEventListener('pointerup',pend);cv.addEventListener('pointercancel',pend);
+cv.addEventListener('pointerup',function(){pend(true)});cv.addEventListener('pointercancel',function(){pend(false)});
 
 /* ---------- sound ---------- */
 var AU={ctx:null,on:false,unlocked:false,gust:0,next:0,last:0,clack:1};
