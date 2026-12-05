@@ -353,9 +353,9 @@ function makeThought(text,form){
  /* each thought gets its own drift: some hang, some are pushed off by a gust */
  var r=Math.random(),kind=r<.35?'slow':r<.7?'mid':'wind',spd0=kind==='slow'?5+Math.random()*5:kind==='mid'?10+Math.random()*12:14+Math.random()*10,
   D=(kind==='slow'?50:80)+Math.random()*150;
- th.vpx=Math.max(best.x-D,wr.w*.04);th.dx=best.x-th.vpx;th.tx=clamp(th.dx/spd0,6,30);
+ th.vpx=wr.w*.5;th.x0=best.x-th.vpx;th.V=wr.w*(.008+Math.random()*.008);th.A=wr.w*(kind==='slow'?.0004+Math.random()*.0001:kind==='mid'?.0005+Math.random()*.0002:.0007+Math.random()*.0002);
  th.ty=8+Math.random()*14;th.dyT=form==='sign'?0:(Math.random()-.5)*90;
- th.windAmp=kind==='wind'?50+Math.random()*90:0;th.gustAt=4+Math.random()*10;
+ th.windAmp=kind==='wind'?wr.w*(.05+Math.random()*.08):0;th.gustAt=4+Math.random()*10;
  th.sw={ax:5+Math.random()*7,ay:4+Math.random()*6,wx:6.2832/(5+Math.random()*5),wy:6.2832/(6+Math.random()*5),px:Math.random()*6.28,py:Math.random()*6.28};
  spawnN++;th.y0=best.y;
  return th;
@@ -371,7 +371,7 @@ function addThought(raw){
 }
 function proj(th,t){
  var age=t-th.born,u=Math.min(1,age/th.life),z=1+9*Math.pow(u,1.8),hz=wr.h*.6,
-  xrel=th.dx*Math.exp(-age/th.tx)-th.windAmp*sm((age-th.gustAt)/2.8),yw=th.y0+th.dyT*(1-Math.exp(-age/th.ty)),
+  xrel=th.x0-th.V*age-th.A*age*age-th.windAmp*sm((age-th.gustAt)/2.8),yw=th.y0+th.dyT*(1-Math.exp(-age/th.ty)),
   al=Math.min(1,age/1.6)*(u>.85?1-(u-.85)/.15:1)*(1-sm((z-1.2)/4.2)),rot=th.rot0,lift=0,
   swx=Math.sin(age*th.sw.wx+th.sw.px)*th.sw.ax,swy=Math.sin(age*th.sw.wy+th.sw.py)*th.sw.ay;
  if(th.state==='thrown'){var s=t-th.tThrow;z=th.zT*(1+2.4*s*s);xrel=th.xrelT-170*s*(1+s);yw=th.ywT;al=th.alT*Math.max(0,1-s/2.4);rot=th.rotT+s*s*3*th.spin;lift=s*s*18;swx=swy=0}
@@ -380,7 +380,7 @@ function proj(th,t){
 function getP(th,t){
  if(th.frozen){var k=1-(t-th.tFade)/.6;if(k<=0){th.dead=true;return null}var f=th.frozen;return {x:f.x,y:f.y,s:f.s,a:f.a*k,z:f.z,rot:f.rot,u:f.u}}
  if(th.fadeAt!=null){var kf=1-(t-th.fadeAt)/4;if(kf<=0){th.dead=true;return null}var q=proj(th,t);q.a*=kf;if(q.u>=1){th.dead=true;return null}return q}
- var p=proj(th,t);if(th.state==='thrown'&&p.a<=0.003){th.dead=true;return null}if(p.u>=1||(th.state==='float'&&p.z>3&&p.a<.012)){th.dead=true;return null}return p;
+ var p=proj(th,t);if(th.state==='float'&&t-th.born>3&&p.x+th.bw*p.s*.6<-20){th.dead=true;return null}if(th.state==='thrown'&&p.a<=0.003){th.dead=true;return null}if(p.u>=1||(th.state==='float'&&p.z>3&&p.a<.012)){th.dead=true;return null}return p;
 }
 function centerOf(th,p,t){
  var s=p.s,x=p.x+th.dxb*s,y=p.y+th.dyb*s;
