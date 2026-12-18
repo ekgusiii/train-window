@@ -280,7 +280,7 @@ function glassLayer(dt){
  ctx.globalAlpha=1;
  /* finger writing */
  ctx.lineCap='round';ctx.lineJoin='round';
- for(var s=STROKES.length-1;s>=0;s--){var S=STROKES[s],al2=S.tEnd==null?1:1-(clock-S.tEnd)/13;if(al2<=0){STROKES.splice(s,1);continue}
+ for(var s=STROKES.length-1;s>=0;s--){var S=STROKES[s],al2=S.tEnd==null?1:1-(clock-S.tEnd)/30;if(al2<=0){STROKES.splice(s,1);continue}
   tracePath(ctx,S.pts);ctx.strokeStyle='rgba(236,242,246,'+(.34*al2)+')';ctx.lineWidth=5.5;ctx.stroke();
   ctx.strokeStyle='rgba(255,255,255,'+(.42*al2)+')';ctx.lineWidth=1.8;ctx.stroke();
   if(S.tEnd!=null)for(var d=0;d<S.drips.length;d++){var D=S.drips[d],len=Math.min(D.max,Math.max(0,(clock-S.tEnd-1)*D.v));if(len<=0)continue;var da=al2*Math.max(0,1-(clock-S.tEnd-6)/6);if(da<=0)continue;
@@ -301,7 +301,18 @@ function wrapText(text,mw){
 }
 function mkCanvas(w,h){var c=document.createElement('canvas');c.width=Math.ceil(w*RES);c.height=Math.ceil(h*RES);var x=c.getContext('2d');x.scale(RES,RES);return [c,x]}
 function dimOf(c){var d=document.createElement('canvas');d.width=c.width;d.height=c.height;var x=d.getContext('2d');x.drawImage(c,0,0);x.globalCompositeOperation='source-atop';x.fillStyle='rgba(6,10,22,.58)';x.fillRect(0,0,d.width,d.height);return d}
+function inkTint(c,color){var d=document.createElement('canvas');d.width=c.width;d.height=c.height;var x=d.getContext('2d');x.drawImage(c,0,0);x.globalCompositeOperation='source-in';x.fillStyle=color;x.fillRect(0,0,d.width,d.height);return d}
+/* 손글씨: 쓴 획을 글자로 바꾸지 않고 그대로 이미지로 만들어 팻말·종이·물방울에 얹는다 */
+function prepInk(strokes,form,us){
+ var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;strokes.forEach(function(P){P.forEach(function(p){x0=Math.min(x0,p.x);y0=Math.min(y0,p.y);x1=Math.max(x1,p.x);y1=Math.max(y1,p.y)})});
+ var bw=Math.max(8,x1-x0),bh=Math.max(8,y1-y0),mw={sign:190,paper:200,orb:116,letters:250}[form]*us,mh={sign:96,paper:110,orb:96,letters:120}[form]*us,
+  k=Math.min(1.1,mw/bw,mh/bh),lwid=3.4*us,iw=bw*k+lwid+4,ih=bh*k+lwid+4,a=mkCanvas(iw,ih),c=a[0],g=a[1];
+ g.translate(iw/2,ih/2);g.scale(k,k);g.translate(-(x0+x1)/2,-(y0+y1)/2);g.lineCap='round';g.lineJoin='round';g.strokeStyle='#fff';g.lineWidth=lwid/k;
+ strokes.forEach(function(P){tracePath(g,P);g.stroke()});
+ return {c:c,iw:iw,ih:ih};
+}
 function textLines(x,th,cx,cy,color){
+ if(th.inkC){x.drawImage(inkTint(th.inkC,color),cx-th.iw/2,cy-th.ih/2,th.iw,th.ih);return}
  x.font=th.fs+'px '+th.font;x.textAlign='center';x.textBaseline='middle';x.fillStyle=color;
  for(var i=0;i<th.lines.length;i++)x.fillText(th.lines[i],cx,cy+(i-(th.lines.length-1)/2)*th.lh);
 }
@@ -339,16 +350,18 @@ function ensureFonts(text){
  var p=[];try{p.push(document.fonts.load('24px "Nanum Pen Script"',text));p.push(document.fonts.load('20px "Gowun Batang"',text))}catch(e){}
  return Promise.race([Promise.all(p),new Promise(function(r){setTimeout(r,900)})]).catch(function(){});
 }
-function makeThought(text,form){
+function makeThought(text,form,ink){
  var us=clamp(wr.w/460,.86,1.5),cfg=CFG[form],fs=cfg.fs*us,mw=cfg.mw*us,lines;
- for(;;){mc.font=fs+'px '+cfg.f;lines=wrapText(text,mw);if(lines.length<=6||fs<=12*us)break;fs*=.9}
- if(lines.length>6){lines=lines.slice(0,6);lines[5]=lines[5].slice(0,-1)+'…'}
- var lh=fs*cfg.lh,maxW=0,lw=[],layout=[];
- lines.forEach(function(l){var w=mc.measureText(l).width;lw.push(w);if(w>maxW)maxW=w});
- lines.forEach(function(l,i){var y=(i-(lines.length-1)/2)*lh,x0=-lw[i]/2;
+ var inkO=null;
+ if(ink){inkO=prepInk(ink,form,us);lines=[''];fs=16*us}
+ else{for(;;){mc.font=fs+'px '+cfg.f;lines=wrapText(text,mw);if(lines.length<=6||fs<=12*us)break;fs*=.9}
+ if(lines.length>6){lines=lines.slice(0,6);lines[5]=lines[5].slice(0,-1)+'…'}}
+ var lh=inkO?inkO.ih:fs*cfg.lh,maxW=inkO?inkO.iw:0,lw=[],layout=[];
+ if(!inkO)lines.forEach(function(l){var w=mc.measureText(l).width;lw.push(w);if(w>maxW)maxW=w});
+ if(!inkO)lines.forEach(function(l,i){var y=(i-(lines.length-1)/2)*lh,x0=-lw[i]/2;
   for(var j=0;j<l.length;j++){var ch=l[j];if(ch===' ')continue;layout.push({ch:ch,x:x0+mc.measureText(l.slice(0,j)).width+mc.measureText(ch).width/2,y:y})}});
  var n=lines.length,th={text:text,form:form,lines:lines,layout:layout,fs:fs,font:cfg.f,lh:lh,maxW:maxW,born:clock,life:55+Math.random()*40,seed:Math.random()*100,state:'float',
-  vpx:0,tx:12,rot0:(Math.random()-.5)*.1,tilt:(Math.random()-.5)*.07,us:us,post:70*us,dead:false,dxb:0,dyb:0,c:null};
+  vpx:0,tx:12,rot0:(Math.random()-.5)*.1,tilt:(Math.random()-.5)*.07,us:us,post:70*us,dead:false,dxb:0,dyb:0,c:null,inkC:inkO&&inkO.c,iw:inkO&&inkO.iw,ih:inkO&&inkO.ih};
  if(form==='sign'){th.bw=Math.max(110*us,maxW+36);th.bh=n*lh+28;spriteSign(th)}
  else if(form==='paper'){th.bw=maxW+44;th.bh=n*lh+40;spritePaper(th)}
  else if(form==='orb'){th.R=Math.max(64*us,Math.hypot(maxW/2,n*lh/2)+18*us);th.bw=th.bh=th.R*2;spriteOrb(th)}
@@ -376,14 +389,14 @@ function makeThought(text,form){
  spawnN++;th.y0=best.y;
  return th;
 }
-function addThought(raw){
- var text=String(raw||'').replace(/\s+/g,' ').trim().slice(0,120);if(!text)return;hideIntro();
+function addThought(raw,ink){
+ var text=String(raw||'').replace(/\s+/g,' ').trim().slice(0,120);if(!text&&!ink)return;hideIntro();
  var m=Math.round(todT),pool=m===0?['sign','paper','letters','sign','paper']:m===1?['paper','orb','letters','sign','orb']:['orb','letters','orb','paper'];
  var form=pool[Math.floor(Math.random()*pool.length)];
- ensureFonts(text).then(function(){
+ ensureFonts(text||'가').then(function(){
   var live=TH.filter(function(o){return o.state==='float'&&o.fadeAt==null});
   if(live.length>=12){live.sort(function(a,b){return a.born-b.born});live[0].fadeAt=clock}
-  TH.push(makeThought(text,form));if(TH.length>26){var o=TH.shift();if(o===SEL)closeMenu()}});
+  TH.push(makeThought(text,form,ink));if(TH.length>26){var o=TH.shift();if(o===SEL)closeMenu()}});
 }
 function proj(th,t){
  var age=t-th.born,u=Math.min(1,age/th.life),z=1+9*Math.pow(u,1.5),hz=wr.h*.6,
@@ -473,12 +486,17 @@ function drawThought(th,t){
   sprite(0,1);th.hit={x:cx,y:cy,w:th.bw*s,h:th.bh*s};
  }else{
   var c=letterRGB();
+  if(th.inkC){var icol='rgb('+rgbs(c)+')';if(th._ic!==icol){th._ic=icol;th._it=inkTint(th.inkC,icol)}
+   ctx.shadowColor=tod<.6?'rgba(255,252,244,.55)':'rgba(8,12,28,.5)';ctx.shadowBlur=4*s;ctx.drawImage(th._it,cx-th.iw*s/2,cy-th.ih*s/2,th.iw*s,th.ih*s);ctx.shadowBlur=0;
+   th.hit={x:cx,y:cy,w:th.bw*s,h:th.bh*s};
+  }else{
   ctx.font=(th.fs*s)+'px '+th.font;ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';ctx.lineWidth=3.2*s;
   ctx.strokeStyle=tod<.6?'rgba(255,252,244,.55)':'rgba(8,12,28,.38)';ctx.fillStyle='rgb('+rgbs(c)+')';
   var bp=bpx>.5?bpx:0;
   var pass=function(ox,oy,al,halo){ctx.globalAlpha=al;for(var q=0;q<th.layout.length;q++){var L=th.layout[q],x=cx+ox+(L.x+Math.sin(t*.9+q*.55+th.seed)*2.2)*s,y=cy+oy+(L.y+Math.sin(t*.7+q*.8+th.seed*1.3)*3.2)*s;if(halo)ctx.strokeText(L.ch,x,y);ctx.fillText(L.ch,x,y)}};
   if(bp){pass(bp,0,p.a*.26);pass(-bp,0,p.a*.26);pass(0,bp,p.a*.26);pass(0,-bp,p.a*.26);pass(0,0,p.a*.3)}else pass(0,0,p.a,true);
   th.hit={x:cx,y:cy,w:th.bw*s,h:th.bh*s};
+  }
  }
  if(th===SEL&&th.hit){var h=th.hit;ctx.globalAlpha=.7;ctx.setLineDash([3,6]);ctx.lineDashOffset=-t*8;ctx.strokeStyle='rgba(255,255,255,.8)';ctx.lineWidth=1;rrPath(ctx,h.x-h.w/2-9,h.y-h.h/2-9,h.w+18,h.h+18,14);ctx.stroke();ctx.setLineDash([])}
  ctx.restore();
@@ -614,7 +632,12 @@ $('#endBtn').addEventListener('click',function(){
 });
 $('#again').addEventListener('click',function(){ending=false;spdT=1;document.body.classList.remove('ending');endEl.classList.remove('show')});
 $('#go').addEventListener('pointerdown',function(e){e.preventDefault()});
-$('#f').addEventListener('submit',function(e){e.preventDefault();clearTimeout(vtimer);var v=inp.value;inp.value='';addThought(v)});
+$('#f').addEventListener('submit',function(e){e.preventDefault();clearTimeout(vtimer);var v=inp.value;inp.value='';
+ if(v.trim()){addThought(v);return}
+ /* 글이 없으면: 창에 손으로 쓴 획을 모아서 생각으로 꺼낸다 */
+ var P=[];for(var i=STROKES.length-1;i>=0;i--){if(STROKES[i].tEnd!=null){P.unshift(STROKES[i].pts);STROKES.splice(i,1)}}
+ if(P.length)addThought('',P);
+});
 
 /* voice: real dictation when the page can get it, otherwise keyboard dictation with auto-send */
 var listening=false,stopDict=null,realStart=null,vmode=false,vtimer=0;
