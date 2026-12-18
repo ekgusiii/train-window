@@ -267,9 +267,9 @@ function glassLayer(dt){
  for(var s=STROKES.length-1;s>=0;s--){var S=STROKES[s],al2=S.tEnd==null?1:1-(clock-S.tEnd)/13;if(al2<=0){STROKES.splice(s,1);continue}
   ctx.strokeStyle='rgba(236,242,246,'+(.38*al2)+')';ctx.lineWidth=9;ctx.beginPath();ctx.moveTo(S.pts[0].x,S.pts[0].y);for(var p=1;p<S.pts.length;p++)ctx.lineTo(S.pts[p].x,S.pts[p].y);if(S.pts.length===1)ctx.lineTo(S.pts[0].x+.01,S.pts[0].y);ctx.stroke();
   ctx.strokeStyle='rgba(255,255,255,'+(.3*al2)+')';ctx.lineWidth=2.4;ctx.stroke();
-  if(S.tEnd!=null)for(var d=0;d<S.drips.length;d++){var D=S.drips[d],len=Math.max(0,(clock-S.tEnd-1)*D.v);if(len<=0)continue;
-   ctx.strokeStyle='rgba(236,242,246,'+(.22*al2)+')';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(D.x,D.y);ctx.lineTo(D.x,D.y+len);ctx.stroke();
-   ctx.fillStyle='rgba(236,242,246,'+(.3*al2)+')';ctx.beginPath();ctx.arc(D.x,D.y+len,2.4,0,6.2832);ctx.fill()}}
+  if(S.tEnd!=null)for(var d=0;d<S.drips.length;d++){var D=S.drips[d],len=Math.min(D.max,Math.max(0,(clock-S.tEnd-1)*D.v));if(len<=0)continue;var da=al2*Math.max(0,1-(clock-S.tEnd-4)/5);if(da<=0)continue;
+   ctx.strokeStyle='rgba(236,242,246,'+(.1*da)+')';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(D.x,D.y);ctx.lineTo(D.x,D.y+len);ctx.stroke();
+   ctx.fillStyle='rgba(236,242,246,'+(.14*da)+')';ctx.beginPath();ctx.arc(D.x,D.y+len,1.6,0,6.2832);ctx.fill()}}
 }
 
 /* ---------- thoughts ---------- */
@@ -514,8 +514,8 @@ function pend(isUp){
  if(!drawing)return;
  if(isUp===true){var P0=drawing.pts,mv=0;for(var k=0;k<P0.length;k++)mv=Math.max(mv,Math.hypot(P0[k].x-P0[0].x,P0[k].y-P0[0].y));
   if(mv<8&&performance.now()-drawing.t0<500){var tap=hitTest(P0[0].x,P0[0].y);if(tap){var ix=STROKES.indexOf(drawing);if(ix>-1)STROKES.splice(ix,1);drawing=null;openMenu(tap);return}}}
- drawing.tEnd=clock;var P=drawing.pts,n=Math.min(2,Math.floor(P.length/6)+1);
- for(var i=0;i<n;i++){var q=P[Math.floor(Math.random()*P.length)];drawing.drips.push({x:q.x,y:q.y,v:10+Math.random()*12})}drawing=null;
+ drawing.tEnd=clock;var P=drawing.pts,n=P.length>=14&&Math.random()<.5?1:0;
+ for(var i=0;i<n;i++){var q=P[Math.floor(Math.random()*P.length)];drawing.drips.push({x:q.x,y:q.y,v:8+Math.random()*6,max:10+Math.random()*10})}drawing=null;
 }
 cv.addEventListener('pointerup',function(){pend(true)});cv.addEventListener('pointercancel',function(){pend(false)});
 
