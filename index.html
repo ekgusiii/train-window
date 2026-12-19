@@ -113,7 +113,7 @@ var hr=new Date().getHours();
 var todT=(hr>=6&&hr<16)?0:(hr>=16&&hr<19)?1:2,tod=todT;
 var rain=0,rainT=0,tun=0,tunT=-1,tunWh=false;
 var TH=[],PART=[],BEADS=[],STROKES=[];
-var SEL=null,selAt=0,spawnN=0,drawing=null;
+var SEL=null,selAt=0,spawnN=0,drawing=null,drawId=null;
 var RES=2;
 
 var intro=$('#intro'),endEl=$('#end'),menu=$('#menu'),sill=$('#sill'),inp=$('#t'),mic=$('#mic');
@@ -280,7 +280,10 @@ function glassLayer(dt){
  ctx.globalAlpha=1;
  /* finger writing */
  ctx.lineCap='round';ctx.lineJoin='round';
- for(var s=STROKES.length-1;s>=0;s--){var S=STROKES[s],al2=S.tEnd==null?1:1-(clock-S.tEnd)/30;if(al2<=0){STROKES.splice(s,1);continue}
+ if(drawing&&performance.now()-drawing.tLast>6000)pend(false);
+ for(var s=STROKES.length-1;s>=0;s--){var S=STROKES[s];
+  if(S.tEnd==null&&S!==drawing)S.tEnd=clock;
+  var al2=S.tEnd==null?1:1-(clock-S.tEnd)/30;if(al2<=0){STROKES.splice(s,1);continue}
   tracePath(ctx,S.pts);ctx.strokeStyle='rgba(236,242,246,'+(.34*al2)+')';ctx.lineWidth=5.5;ctx.stroke();
   ctx.strokeStyle='rgba(255,255,255,'+(.42*al2)+')';ctx.lineWidth=1.8;ctx.stroke();
   if(S.tEnd!=null)for(var d=0;d<S.drips.length;d++){var D=S.drips[d],len=Math.min(D.max,Math.max(0,(clock-S.tEnd-1)*D.v));if(len<=0)continue;var da=al2*Math.max(0,1-(clock-S.tEnd-6)/6);if(da<=0)continue;
@@ -537,10 +540,12 @@ cv.addEventListener('pointerdown',function(e){
  var lx=e.clientX-wr.x,ly=e.clientY-wr.y;
  if(SEL){closeMenu();return}
  if(lx<0||ly<0||lx>wr.w||ly>wr.h||ending)return;
- drawing={pts:[{x:lx,y:ly}],pf:new PF(),tEnd:null,drips:[],t0:performance.now()};drawing.pf.f(lx,ly,e.timeStamp);STROKES.push(drawing);try{cv.setPointerCapture(e.pointerId)}catch(x){}
+ if(drawing)pend(false);
+ drawId=e.pointerId;
+ drawing={pts:[{x:lx,y:ly}],pf:new PF(),tEnd:null,drips:[],t0:performance.now(),tLast:performance.now()};drawing.pf.f(lx,ly,e.timeStamp);STROKES.push(drawing);try{cv.setPointerCapture(e.pointerId)}catch(x){}
 });
 cv.addEventListener('pointermove',function(e){
- if(!drawing)return;var ev=(e.getCoalescedEvents&&e.getCoalescedEvents())||[];if(!ev.length)ev=[e];
+ if(!drawing||e.pointerId!==drawId)return;drawing.tLast=performance.now();var ev=(e.getCoalescedEvents&&e.getCoalescedEvents())||[];if(!ev.length)ev=[e];
  for(var k=0;k<ev.length;k++){var E=ev[k],lx=E.clientX-wr.x,ly=E.clientY-wr.y,q=drawing.pf.f(lx,ly,E.timeStamp),l=drawing.pts[drawing.pts.length-1];
   if(Math.hypot(q.x-l.x,q.y-l.y)<1)continue;drawing.pts.push({x:q.x,y:q.y});
   for(var i=BEADS.length-1;i>=0;i--)if(Math.hypot(BEADS[i].x-lx,BEADS[i].y-ly)<17)BEADS.splice(i,1)}
@@ -552,7 +557,15 @@ function pend(isUp){
  drawing.tEnd=clock;var P=drawing.pts,n=P.length>=14&&Math.random()<.4?1:0;
  for(var i=0;i<n;i++){var q=P[Math.floor(Math.random()*P.length)];drawing.drips.push({x:q.x,y:q.y,v:9+Math.random()*7,max:14+Math.random()*14})}drawing=null;
 }
-cv.addEventListener('pointerup',function(){pend(true)});cv.addEventListener('pointercancel',function(){pend(false)});
+function endPtr(e,up){if(!drawing)return;if(e&&e.pointerId!=null&&e.pointerId!==drawId)return;pend(up)}
+cv.addEventListener('pointerup',function(e){endPtr(e,true)});cv.addEventListener('pointercancel',function(e){endPtr(e,false)});
+cv.addEventListener('lostpointercapture',function(e){endPtr(e,false)});
+/* 손을 뗀 신호를 캔버스가 못 받아도 선이 남지 않게: 창 전체에서도 끝내기 */
+window.addEventListener('pointerup',function(e){endPtr(e,true)});window.addEventListener('pointercancel',function(e){endPtr(e,false)});
+window.addEventListener('blur',function(){endPtr(null,false)});
+document.addEventListener('visibilitychange',function(){if(document.hidden)endPtr(null,false)});
+document.addEventListener('touchend',function(e){if(!e.touches.length)endPtr(null,true)},{passive:true});
+document.addEventListener('touchcancel',function(){endPtr(null,false)},{passive:true});
 
 /* ---------- sound ---------- */
 var AU={ctx:null,on:false,unlocked:false,gust:0,next:0,last:0,clack:1};
